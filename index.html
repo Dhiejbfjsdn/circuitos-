@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Circuito 3D Cubo</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+        }
+        #container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+        #canvas-container {
+            width: 600px;
+            height: 400px;
+            background-color: #f0f0f0;
+            border: 1px solid #ccc;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        .node {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            background-color: red;
+            border-radius: 50%;
+        }
+        .resistor {
+            position: absolute;
+            width: 60px;
+            height: 20px;
+            background: repeating-linear-gradient(
+                45deg,
+                #000,
+                #000 10px,
+                #fff 10px,
+                #fff 20px
+            );
+        }
+        .label {
+            position: absolute;
+            font-size: 14px;
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="container">
+        <h1>Circuito 3D - Cubo de Resistores</h1>
+        <div style="text-align: center; margin-bottom: 20px;">
+            <label>Voltaje (V): <input type="number" id="voltage" value="12" onchange="calculateCubeCircuit()"> V</label>
+        </div>
+        <div style="margin-bottom: 15px;">
+            <button onclick="rotateCubeX()">Rotar X</button>
+            <button onclick="rotateCubeY()">Rotar Y</button>
+            <button onclick="rotateCubeZ()">Rotar Z</button>
+            <button onclick="calculateCubeCircuit()" style="background-color: #4CAF50; color: white;">Calcular Circuito</button>
+        </div>
+        <div id="canvas-container"></div>
+        
+        <div id="cube-controls" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 20px;">
+            <!-- Resistor controls will be dynamically added here -->
+        </div>
+    </div>
+
+    <div id="results" style="max-width: 600px; margin: 20px auto; padding: 15px; background: white; border-radius: 8px;">
+        <h3>Resultados:</h3>
+        <p>Resistencia Equivalente: <span id="totalResistance">0</span> Ω</p>
+        <p>Corriente Total: <span id="current">0</span> A</p>
+        <div id="powerResults"></div>
+    </div>
+
+    <script>
+        // Three.js variables
+        let scene, camera, renderer, cube;
+        const resistors = {};
+        let cubeRotation = { x: 0, y: 0, z: 0 };
+        
+        function initThreeJS() {
+            // Three.js scene setup
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, 600/400, 0.1, 1000);
+            renderer = new THREE.WebGLRenderer();
+            renderer.setSize(600, 400);
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+            renderer.setClearColor(0xf0f0f0); // Light gray background
+            document.getElementById('canvas-container').style.border = "1px solid #ccc";
+            
+            // Create cube geometry with resistors
+            createCubeCircuit();
+            
+            camera.position.z = 5;
+            
+            // Add lighting
+            const ambientLight = new THREE.AmbientLight(0x404040);
+            scene.add(ambientLight);
+            
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(1, 1, 1);
+            scene.add(directionalLight);
+            
+            // Create cube geometry
+            const geometry = new THREE.BoxGeometry(1, 1, 1);
+            const edges = new THREE.EdgesGeometry(geometry);
+            const line = new THREE.LineSegments(
+                edges,
+                new THREE.LineBasicMaterial({ color: 0x000000 })
+            );
+            cube = line;
+            scene.add(cube);
+            
+            animate();
+        }
+        
+        function createCubeCircuit() {
+            // Create cube frame and resistors
+            // This would contain the 3D model of the cube circuit
+            // with 12 resistors (one for each edge)
+            
+            // Setup resistor controls for each edge
+            const edges = ['AB', 'BC', 'CD', 'DA', 'AE', 'BF', 'CG', 'DH', 'EF', 'FG', 'GH', 'HE'];
+            const controlsDiv = document.getElementById('cube-controls');
+            
+            edges.forEach((edge, i) => {
+                controlsDiv.innerHTML += `
+                    <div>
+                        <label>R${edge}: 
+                            <input type="number" id="r${edge}" value="${10*(i+1)}" 
+                                   onchange="updateCubeResistor('${edge}', this.value)">
+                        </label> Ω
+                    </div>
+                `;
+            });
+        }
+        
+        function animate() {
+            requestAnimationFrame(animate);
+            cube.rotation.x = cubeRotation.x;
+            cube.rotation.y = cubeRotation.y;
+            cube.rotation.z = cubeRotation.z;
+            renderer.render(scene, camera);
+        }
+        
+        function calculateCubeCircuit() {
+            const edges = ['AB', 'BC', 'CD', 'DA', 'AE', 'BF', 'CG', 'DH', 'EF', 'FG', 'GH', 'HE'];
+            const resistors = {};
+            edges.forEach(edge => {
+                resistors[edge] = parseFloat(document.getElementById(`r${edge}`).value);
+            });
+
+            const voltage = parseFloat(document.getElementById('voltage').value);
+
+            // Aproximación: Req = (5/6) * promedio de resistencias
+            const avgR = edges.reduce((sum, e) => sum + resistors[e], 0) / edges.length;
+            const req = (5/6) * avgR;
+            const current = voltage / req;
+
+            // Calcular corriente y potencia por cada resistor (aproximación visual)
+            let powerResults = '';
+            edges.forEach(edge => {
+                // Corriente por cada resistor (aprox): I_edge = V / R_edge
+                const i_edge = voltage / resistors[edge];
+                // Potencia: P = I^2 * R
+                const p_edge = i_edge * i_edge * resistors[edge];
+                powerResults += `<p>R${edge}: I = ${i_edge.toFixed(3)} A, P = ${p_edge.toFixed(3)} W</p>`;
+            });
+
+            document.getElementById('totalResistance').textContent = req.toFixed(2);
+            document.getElementById('current').textContent = current.toFixed(4);
+            document.getElementById('powerResults').innerHTML = powerResults;
+        }
+        
+        function rotateCubeX() { cubeRotation.x += 0.1; }
+        function rotateCubeY() { cubeRotation.y += 0.1; }
+        function rotateCubeZ() { cubeRotation.z += 0.1; }
+        
+        function updateCubeResistor(edge, value) {
+            resistors[edge] = parseFloat(value);
+            calculateCubeCircuit();
+        }
+        
+        // Initialize when page loads
+        window.onload = initThreeJS;
+    </script>
+
+</body>
+</html>
